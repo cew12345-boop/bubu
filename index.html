@@ -1,0 +1,1571 @@
+<!DOCTYPE html>
+<html lang="zh-TW" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>演算法偵探：誰被困在氣泡裡？ - 數位媒體識讀推理遊戲</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    colors: {
+                        cyber: {
+                            dark: '#0b132b',
+                            card: '#1c2541',
+                            accent: '#48cae4',
+                            neonBlue: '#00f0ff',
+                            neonPink: '#ff007f',
+                            neonGreen: '#39ff14',
+                            warning: '#ffb703'
+                        }
+                    },
+                    fontFamily: {
+                        sans: ['Inter', 'Noto Sans TC', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <!-- Google Fonts & FontAwesome Icons -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@300;400;500;700;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <style>
+        body {
+            background-color: #0b132b;
+            font-family: 'Noto Sans TC', sans-serif;
+            overflow-x: hidden;
+        }
+        
+        /* 霓虹發光效果 */
+        .neon-shadow-blue {
+            box-shadow: 0 0 15px rgba(0, 240, 255, 0.4);
+        }
+        .neon-shadow-pink {
+            box-shadow: 0 0 15px rgba(255, 0, 127, 0.4);
+        }
+        .neon-shadow-green {
+            box-shadow: 0 0 15px rgba(57, 255, 20, 0.4);
+        }
+        .neon-border-blue {
+            border: 1px solid rgba(0, 240, 255, 0.6);
+        }
+        .neon-border-pink {
+            border: 1px solid rgba(255, 0, 127, 0.6);
+        }
+        .neon-border-green {
+            border: 1px solid rgba(57, 255, 20, 0.6);
+        }
+
+        /* 呼吸動畫 */
+        @keyframes pulse-slow {
+            0%, 100% { transform: scale(1); opacity: 0.9; }
+            50% { transform: scale(1.05); opacity: 1; }
+        }
+        .pulse-active {
+            animation: pulse-slow 2s infinite ease-in-out;
+        }
+
+        /* 警報閃爍 */
+        @keyframes alert-flash {
+            0%, 100% { background-color: rgba(255, 0, 127, 0.1); border-color: rgba(255, 0, 127, 0.5); }
+            50% { background-color: rgba(255, 0, 127, 0.4); border-color: rgba(255, 0, 127, 1); }
+        }
+        .alert-active {
+            animation: alert-flash 1.2s infinite;
+        }
+
+        /* 自訂捲軸 */
+        ::-webkit-scrollbar {
+            width: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0b132b;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #1c2541;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #48cae4;
+        }
+    </style>
+</head>
+<body class="text-slate-100 min-h-screen flex flex-col">
+
+    <script>
+        // 使用 Web Audio API 原生合成音效，確保不依賴外部音檔，100% 可靠
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        let audioCtx = null;
+
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new AudioCtx();
+            }
+        }
+
+        function playSound(type) {
+            try {
+                initAudio();
+                if (!audioCtx) return;
+                
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+
+                const now = audioCtx.currentTime;
+
+                if (type === 'click') {
+                    // 輕巧的科技點擊音
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(800, now);
+                    osc.frequency.exponentialRampToValueAtTime(100, now + 0.1);
+                    gain.gain.setValueAtTime(0.15, now);
+                    gain.gain.linearRampToValueAtTime(0.01, now + 0.1);
+                    osc.start(now);
+                    osc.stop(now + 0.1);
+                } else if (type === 'clue') {
+                    // 找到線索的發現音
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(523.25, now); // C5
+                    osc.frequency.setValueAtTime(659.25, now + 0.08); // E5
+                    osc.frequency.setValueAtTime(783.99, now + 0.16); // G5
+                    gain.gain.setValueAtTime(0.2, now);
+                    gain.gain.linearRampToValueAtTime(0.01, now + 0.35);
+                    osc.start(now);
+                    osc.stop(now + 0.35);
+                } else if (type === 'alert') {
+                    // 情緒陷阱警報音
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(150, now);
+                    osc.frequency.linearRampToValueAtTime(350, now + 0.2);
+                    osc.frequency.linearRampToValueAtTime(150, now + 0.4);
+                    gain.gain.setValueAtTime(0.25, now);
+                    gain.gain.linearRampToValueAtTime(0.01, now + 0.5);
+                    osc.start(now);
+                    osc.stop(now + 0.5);
+                } else if (type === 'breathe') {
+                    // 深呼吸引導舒緩音
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(220, now); // A3
+                    osc.frequency.exponentialRampToValueAtTime(330, now + 1.5); // E4
+                    osc.frequency.exponentialRampToValueAtTime(220, now + 3.0);
+                    gain.gain.setValueAtTime(0.1, now);
+                    gain.gain.linearRampToValueAtTime(0.2, now + 1.5);
+                    gain.gain.linearRampToValueAtTime(0.001, now + 3.0);
+                    osc.start(now);
+                    osc.stop(now + 3.0);
+                } else if (type === 'success') {
+                    // 成功破關上升音
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(523.25, now); // C5
+                    osc.frequency.exponentialRampToValueAtTime(1046.5, now + 0.3); // C6
+                    gain.gain.setValueAtTime(0.2, now);
+                    gain.gain.linearRampToValueAtTime(0.01, now + 0.35);
+                    osc.start(now);
+                    osc.stop(now + 0.35);
+                }
+            } catch (e) {
+                console.warn('Audio synthesis failed:', e);
+            }
+        }
+    </script>
+
+    <script>
+        // 核心關卡資料結構
+        const casesData = {
+            amin: {
+                id: 'amin',
+                name: '阿明',
+                role: '國中二年級學生',
+                bubbleTitle: '拒學毒雞湯與暴富同溫層',
+                avatar: 'https://placehold.co/150x150/1e293b/00f0ff?text=Ming',
+                avatarEmoji: '👨‍💻',
+                cluesRequired: 3,
+                feedItems: [
+                    {
+                        id: 'feed_1',
+                        type: 'video',
+                        title: '🔥 讀書有用嗎？18歲退學創立跨境電商，我現在每天躺著賺百萬！學校沒教的暴富祕密！',
+                        author: '暴富導師-傑克',
+                        likes: '4.8萬',
+                        views: '65萬次觀看',
+                        isClue: true,
+                        clueText: '🕵️ 偵探日誌：阿明在此影片停留了整整25分鐘，重複觀看3次，並且點擊了作者的主頁連結。',
+                        badge: '停留時間過長'
+                    },
+                    {
+                        id: 'feed_2',
+                        type: 'post',
+                        title: '🏫 為什麼學校教育是過時的工業廢料？別再當乖乖牌奴隸了！你的老師自己都領死薪水，能教你什麼？',
+                        author: '覺醒青年思維',
+                        likes: '2.3萬',
+                        views: '5.2萬次分享',
+                        isClue: true,
+                        clueText: '🕵️ 偵探日誌：阿明在此貼文留下了憤怒的贊同留言：「超認同！學校教的出去根本沒用！」',
+                        badge: '高度互動點讚'
+                    },
+                    {
+                        id: 'feed_3',
+                        type: 'ad',
+                        title: '💵 【限時免費】無痛創業副業班：免資金、零門檻，點擊領取三步驟自動吸金模型！',
+                        author: '暗黑行銷學',
+                        likes: '8200',
+                        views: '贊助廣告',
+                        isClue: false,
+                        clueText: '這是一般行銷廣告。'
+                    },
+                    {
+                        id: 'feed_4',
+                        type: 'video',
+                        title: '🤯 期末考救星！三種不讀書也能低空飛過的作弊心理暗示法？',
+                        author: '校園鬼才',
+                        likes: '1.2萬',
+                        views: '12萬次觀看',
+                        isClue: true,
+                        clueText: '🕵️ 偵探日誌：阿明將此影片加入「我的最愛」，並分享給了3位同學。',
+                        badge: '收藏與擴散分享'
+                    }
+                ],
+                // 暫停階段：情緒誘餌
+                bait: {
+                    headline: '🚨【緊急警告】看完這個你還敢去上學？教育體制的驚天大騙局曝光，學校正在秘密摧毀你的天賦！',
+                    prompt: '這個標題使用了「極度聳動的警示字眼」與「陰謀論假設」，意圖綁架阿明的注意力並挑起焦慮！'
+                },
+                // 探索階段：關鍵字
+                explore: {
+                    instruction: '請找出能夠「平衡報導」、「查證真實數據」的客觀關鍵字，打破阿明的拒學與暴富幻想！',
+                    keywordBank: ['學歷無用論', '創業成功機率 統計', '技職教育 職涯規劃', '電商 詐騙 手法', '終身學習 核心能力', '學校壞處', '發大財秘訣'],
+                    correctCombination: ['創業成功機率 統計', '技職教育 職涯規劃', '終身學習 核心能力'],
+                    unlockedTruth: {
+                        title: '💡 破泡成功：解鎖「隱藏版多元觀點」！',
+                        content: '1. <b>真實數據：</b>根據經濟部統計，新創公司5年內倒閉率高達99%，「躺著賺百萬」是極少數倖存者偏差。<br>2. <b>多元價值：</b>正規教育的核心價值在於培養邏輯思維、人際網絡及抗壓性，而非單純的學科死記。<br>3. <b>多元路徑：</b>探討「非典型學習」不等於放棄基礎學習，技職教育與終身自主學習才是長久基石。'
+                    }
+                }
+            },
+            meimei: {
+                id: 'meimei',
+                name: '小美',
+                role: '國小六年級學生',
+                avatar: 'https://placehold.co/150x150/1e293b/ff007f?text=Mei',
+                avatarEmoji: '🐱',
+                bubbleTitle: '極端愛貓勸募與情緒勒索氣泡',
+                cluesRequired: 3,
+                feedItems: [
+                    {
+                        id: 'feed_1',
+                        type: 'post',
+                        title: '😭【緊急求助】不捐款這隻斷腿小橘貓今晚就會死在街頭！請發揮慈悲心，一人100不嫌少！(內附私人匯款帳號)',
+                        author: '天使浪貓守護者',
+                        likes: '3.1萬',
+                        views: '8.4萬次分享',
+                        isClue: true,
+                        clueText: '🕵️ 偵探日誌：小美在看到極度慘烈的動物照片後，未經查證就立即點擊了該私人帳號，並將自己200元的零用錢匯出。',
+                        badge: '同情心衝動消費'
+                    },
+                    {
+                        id: 'feed_2',
+                        type: 'video',
+                        title: '😡 那些不養寵物、不愛動物的人，根本不配做人！靈魂骯髒冷血的社會毒瘤！',
+                        author: '正義動保大聯盟',
+                        likes: '1.9萬',
+                        views: '4.5萬次觀看',
+                        isClue: true,
+                        clueText: '🕵️ 偵探日誌：小美按讚了這段影片，並在底下回覆「沒愛心的人真的很噁心」，表現出極端對立情緒。',
+                        badge: '敵我群體對立'
+                    },
+                    {
+                        id: 'feed_3',
+                        type: 'video',
+                        title: '🐾 萌翻天！10個貓咪向主人撒嬌的超療癒日常合輯',
+                        author: '貓奴俱樂部',
+                        likes: '9.2萬',
+                        views: '120萬次觀看',
+                        isClue: false,
+                        clueText: '這是一般的趣味萌寵影片。'
+                    },
+                    {
+                        id: 'feed_4',
+                        type: 'post',
+                        title: '⚠️ 震驚內幕！某大型合法動保協會其實在偷偷屠宰動物？點擊看臥底流出影片！',
+                        author: '陰謀論探索者',
+                        likes: '8900',
+                        views: '3.1萬次轉傳',
+                        isClue: true,
+                        clueText: '🕵️ 偵探日誌：小美完全沒有比對其他主流媒體報導，就隨手將這則毫無根據的謠言轉發到家族群組。',
+                        badge: '未查證隨手轉傳'
+                    }
+                ],
+                bait: {
+                    headline: '💔【看著牠的眼睛！】如果你今天不按讚轉發，你就是殺死這隻小狗的幫兇！冷血的人會遭報應！',
+                    prompt: '此標題利用高度的道德綁架、罪惡感塑造成「情緒勒索」，逼迫使用者在理智斷線下進行分享！'
+                },
+                explore: {
+                    instruction: '請找出能引導小美進行「理性查證」、「合法勸募查核」的防詐關鍵字！',
+                    keywordBank: ['合法勸募 許可文號 查詢', '動保團體 財務公開 評鑑', '流浪動物 募款 詐騙 案例', '貓咪很可愛', '貓咪生病怎麼辦', '網路捐款 詐騙 檢舉'],
+                    correctCombination: ['合法勸募 許可文號 查詢', '動保團體 財務公開 評鑑', '流浪動物 募款 詐騙 案例'],
+                    unlockedTruth: {
+                        title: '💡 破泡成功：解鎖「隱藏版多元觀點」！',
+                        content: '1. <b>法規查證：</b>合法的公益募款在台灣必須取得內政部「勸募許可文號」，且不得使用個人私帳收款。<br>2. <b>財務透明：</b>真正健康的動保運作會定期公開會計師簽核之財務報告，而非僅靠悲情故事與血腥照片。<br>3. <b>理性救助：</b>同情心非常珍貴，應該點擊了解「科學結紮（TNR）」及「官方合法收容所」運作，而非陷入私人無底洞募款。'
+                    }
+                }
+            },
+            ajay: {
+                id: 'ajay',
+                name: '阿杰',
+                role: '高中一年級學生',
+                avatar: 'https://placehold.co/150x150/1e293b/39ff14?text=Jay',
+                avatarEmoji: '🤖',
+                bubbleTitle: '科技陰謀論與末日恐慌氣泡',
+                cluesRequired: 3,
+                feedItems: [
+                    {
+                        id: 'feed_1',
+                        type: 'post',
+                        title: '📡 5G基地台發射的不是訊號，是「腦波控制微波」！為什麼科學家都被消音了？轉發救全家！',
+                        author: '覺醒宇宙真相',
+                        likes: '1.5萬',
+                        views: '5.2萬次分享',
+                        isClue: true,
+                        clueText: '🕵️ 偵探日誌：阿杰將這篇貼文存入了「個人收藏夾」，並開始嘗試用鋁箔紙包裹自己的手機與WiFi路由器。',
+                        badge: '信以為真並付諸行動'
+                    },
+                    {
+                        id: 'feed_2',
+                        type: 'video',
+                        title: '🦠 某大國疫苗晶片監控計畫已啟動？我們體內都被打入了奈米監控機器人！',
+                        author: '終極陰謀揭秘',
+                        likes: '2.4萬',
+                        views: '8.1萬次觀看',
+                        isClue: true,
+                        clueText: '🕵️ 偵探日誌：阿杰連續觀看了5部類似的「醫學陰謀論」影片，演算法已將他標記為「極度偏好超自然/陰謀論者」。',
+                        badge: '高密度連續觀看'
+                    },
+                    {
+                        id: 'feed_3',
+                        type: 'ad',
+                        title: '🛡️ 【熱銷回饋】防電磁波量子項鍊：阻絕99.9% 5G輻射，守護你的松果體！',
+                        author: '量子防護科技',
+                        likes: '4200',
+                        views: '熱烈搶購中',
+                        isClue: false,
+                        clueText: '這是一則利用恐慌心理銷售無科學依據產品的廣告。'
+                    },
+                    {
+                        id: 'feed_4',
+                        type: 'video',
+                        title: '🤖 人類即將在2027年被AI圈養？知名科技大佬拒絕透露的絕密會議內容外洩！',
+                        author: '未來科技先知',
+                        likes: '4.8萬',
+                        views: '32萬次觀看',
+                        isClue: true,
+                        clueText: '🕵️ 偵探日誌：阿杰經常搜尋「AI 毀滅人類」、「科技末日」等負面極端關鍵字，導致其搜尋引擎的推薦結果完全被恐慌資訊佔領。',
+                        badge: '偏頗搜尋關鍵字'
+                    }
+                ],
+                bait: {
+                    headline: '⚠️【十萬火急】趕快拔掉你的Wi-Fi插頭！今晚即將釋放致癌頻率！主流媒體已被政府封鎖，只有這裡能講真話！',
+                    prompt: '此標題利用了「時間迫切感（今晚）」及「孤立可信度（主流媒體被封鎖，只有我說真話）」來誘發受害者進行不理智的恐慌轉發！'
+                },
+                explore: {
+                    instruction: '請找出能協助阿杰對「5G與電磁波科學實證」、「假新聞澄清平台」進行理性思維與事實查核的關鍵字！',
+                    keywordBank: ['5G電磁波 科學研究 謠言澄清', '世界衛生組織 5G 安全標準', '假消息 查證 平台 推薦', '科技恐怖故事', '防電磁波產品 效果', 'NCC 基地台 檢測 數據'],
+                    correctCombination: ['5G電磁波 科學研究 謠言澄清', '世界衛生組織 5G 安全標準', 'NCC 基地台 檢測 數據'],
+                    unlockedTruth: {
+                        title: '💡 破泡成功：解鎖「隱藏版多元觀點」！',
+                        content: '1. <b>科學共識：</b>世界衛生組織（WHO）及全球各主流物理、醫學會長期追蹤指出，非游離輻射（如5G、Wi-Fi）能量極低，在國際標準安全規範內，對人體無害。<br>2. <b>謠言手法：</b>陰謀論常利用「偽科學術語（如松果體、量子防護）」來包裝，進而高價販售根本無用的防輻射道具，本質是商業詐騙。<br>3. <b>查證管道：</b>若遇到「主流媒體都被封鎖」的說法，應提高警覺，透過「台灣事實查核中心」、「Cofacts 真的假的」等第三方平台求證。'
+                    }
+                }
+            }
+        };
+
+        // 玩家狀態
+        let gameState = {
+            currentCase: null,
+            phase: 'select', // select, O, P, E, N, result
+            foundClues: [], // 已點擊的線索ID
+            isBreatheActive: false,
+            breatheProgress: 0,
+            selectedKeywords: [],
+            solvedCases: {
+                amin: false,
+                meimei: false,
+                ajay: false
+            }
+        };
+    </script>
+
+    <script>
+        // 切換遊戲畫面
+        function switchScreen(targetPhase) {
+            gameState.phase = targetPhase;
+            
+            // 隱藏所有主畫面區塊
+            document.getElementById('screen-landing').classList.add('hidden');
+            document.getElementById('screen-case-dashboard').classList.add('hidden');
+            document.getElementById('screen-play-area').classList.add('hidden');
+            
+            if (targetPhase === 'select') {
+                document.getElementById('screen-case-dashboard').classList.remove('hidden');
+                updateDashboardUI();
+            } else if (targetPhase === 'landing') {
+                document.getElementById('screen-landing').classList.remove('hidden');
+            } else {
+                // 進入遊戲流程 (O, P, E, N)
+                document.getElementById('screen-play-area').classList.remove('hidden');
+                renderPlayArea();
+            }
+        }
+
+        // 初始化/返回首頁
+        function initGame() {
+            playSound('click');
+            switchScreen('landing');
+        }
+
+        // 開始辦案 (選擇案件)
+        function startCase(caseId) {
+            playSound('success');
+            const data = casesData[caseId];
+            gameState.currentCase = data;
+            gameState.foundClues = [];
+            gameState.breatheProgress = 0;
+            gameState.isBreatheActive = false;
+            gameState.selectedKeywords = [];
+            
+            switchScreen('O');
+        }
+    </script>
+
+    <!-- 頂部高科技導航欄 -->
+    <header class="bg-slate-900 border-b border-slate-800 px-6 py-4 flex flex-wrap justify-between items-center gap-4 sticky top-0 z-50">
+        <div class="flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-500 to-pink-500 flex items-center justify-center neon-shadow-blue">
+                <i class="fa-solid fa-user-secret text-xl text-white"></i>
+            </div>
+            <div>
+                <h1 class="text-lg md:text-xl font-bold tracking-wider bg-clip-text text-transparent bg-gradient-to-r from-cyan-400 via-teal-300 to-pink-500">
+                    演算法偵探：誰被困在氣泡裡？
+                </h1>
+                <p class="text-xs text-slate-400">數位同溫層與資訊偏誤破譯控制台</p>
+            </div>
+        </div>
+        
+        <div class="flex items-center gap-4">
+            <!-- 偵探勳章/分數 -->
+            <div class="bg-slate-950 px-4 py-2 rounded-xl border border-slate-800 flex items-center gap-2">
+                <span class="text-xs text-slate-400">偵辦勳章:</span>
+                <span id="header-badge-count" class="text-sm font-black text-cyber-neonGreen">
+                    <i class="fa-solid fa-shield-halved mr-1"></i>0 / 3 結案
+                </span>
+            </div>
+            <!-- API 金鑰設定（教學展示用） -->
+            <button onclick="toggleApiModal()" class="text-xs bg-slate-800 hover:bg-slate-700 text-cyan-400 px-3 py-2 rounded-lg border border-slate-700 transition">
+                <i class="fa-solid fa-key mr-1"></i>設定 AI 督察
+            </button>
+        </div>
+    </header>
+
+    <!-- 主容器 -->
+    <main class="flex-grow flex flex-col p-4 md:p-6 max-w-7xl w-full mx-auto">
+        
+        <!-- 1. 登陸介紹頁面 -->
+        <section id="screen-landing" class="flex-grow flex flex-col justify-center items-center py-12 text-center">
+            <div class="max-w-3xl px-4">
+                <div class="inline-block px-3 py-1 bg-cyan-950 text-cyan-400 text-xs font-semibold rounded-full border border-cyan-800 mb-6 tracking-wide">
+                    MEDIA LITERACY GAME
+                </div>
+                <h2 class="text-3xl md:text-5xl font-black mb-6 leading-tight">
+                    你被困在看不見的<br class="md:hidden">
+                    <span class="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-blue-500">「演算法氣泡」</span> 裡了嗎？
+                </h2>
+                <p class="text-slate-300 text-base md:text-lg mb-8 leading-relaxed">
+                    現代人每天都被各大平台的推薦系統包圍，形成資訊偏誤的「同溫層繭房」。<br>
+                    作為<b>數位偵探</b>，你將運用最強大的 <b>OPEN 識讀策略</b>，解救三位深陷演算法危機的迷失學生，破譯假訊息與極端泡泡！
+                </p>
+
+                <!-- OPEN 策略說明卡片 -->
+                <div class="grid grid-cols-1 sm:grid-cols-4 gap-4 text-left mb-10">
+                    <div class="bg-slate-900 p-4 rounded-xl border border-cyan-900/40">
+                        <div class="text-2xl font-black text-cyan-400 mb-1">O · Observe</div>
+                        <div class="text-xs font-bold text-slate-400 mb-2">觀察首頁線索</div>
+                        <p class="text-xs text-slate-300">探查角色的瀏覽行為、停留時間與點讚紀錄，找出氣泡成因。</p>
+                    </div>
+                    <div class="bg-slate-900 p-4 rounded-xl border border-pink-900/40">
+                        <div class="text-2xl font-black text-pink-500 mb-1">P · Pause</div>
+                        <div class="text-xs font-bold text-slate-400 mb-2">暫停情緒誘餌</div>
+                        <p class="text-xs text-slate-300">識破煽動標題，練習「深呼吸按鈕」阻斷衝動與焦慮反射。</p>
+                    </div>
+                    <div class="bg-slate-900 p-4 rounded-xl border border-emerald-900/40">
+                        <div class="text-2xl font-black text-emerald-400 mb-1">E · Explore</div>
+                        <div class="text-xs font-bold text-slate-400 mb-2">探索反向觀點</div>
+                        <p class="text-xs text-slate-300">輸入、組合能突破演算法障礙的關鍵字，解鎖平衡的真實報導。</p>
+                    </div>
+                    <div class="bg-slate-900 p-4 rounded-xl border border-amber-900/40">
+                        <div class="text-2xl font-black text-amber-500 mb-1">N · Name</div>
+                        <div class="text-xs font-bold text-slate-400 mb-2">說明破泡指南</div>
+                        <p class="text-xs text-slate-300">撰寫結案報告，交由「AI 總督察」評級，提出破除盲點的建議。</p>
+                    </div>
+                </div>
+
+                <button onclick="playSound('click'); switchScreen('select')" class="px-8 py-4 rounded-xl bg-gradient-to-r from-cyan-500 to-blue-600 text-white font-bold text-lg shadow-lg hover:from-cyan-400 hover:to-blue-500 transition-all transform hover:-translate-y-1 hover:shadow-cyan-500/20">
+                    進入偵探事務所，受理案件 <i class="fa-solid fa-arrow-right ml-2"></i>
+                </button>
+            </div>
+        </section>
+
+        <!-- 2. 案件儀表板 (選擇關卡) -->
+        <section id="screen-case-dashboard" class="hidden flex-grow flex flex-col">
+            <div class="mb-6 flex flex-wrap justify-between items-center gap-4">
+                <div>
+                    <h2 class="text-2xl font-black text-white flex items-center gap-2">
+                        <i class="fa-solid fa-folder-open text-cyan-400"></i> 當前待受理案件
+                    </h2>
+                    <p class="text-slate-400 text-sm">請點擊以下檔案卡，調閱該學生的手機推薦首頁進行辦案：</p>
+                </div>
+                <button onclick="initGame()" class="text-sm text-slate-400 hover:text-white transition">
+                    <i class="fa-solid fa-chevron-left mr-1"></i> 返回說明首頁
+                </button>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-6 my-auto">
+                <!-- 案件 1：阿明 -->
+                <div id="card-amin" class="bg-slate-900/80 rounded-2xl border border-slate-800 p-6 flex flex-col justify-between transition-all hover:border-cyan-500/50 hover:shadow-lg">
+                    <div>
+                        <div class="flex justify-between items-start mb-4">
+                            <div class="w-14 h-14 rounded-full bg-cyan-950 flex items-center justify-center text-3xl">👨‍💻</div>
+                            <span id="badge-amin" class="px-2 py-1 bg-slate-800 text-slate-400 rounded-md text-xs font-bold">待處理</span>
+                        </div>
+                        <h3 class="text-xl font-bold text-slate-100 mb-1">阿明 的首頁</h3>
+                        <p class="text-xs text-cyan-400 mb-4">拒學毒雞湯與暴富同溫層</p>
+                        <p class="text-slate-400 text-sm leading-relaxed mb-6">
+                            阿明最近瘋狂沉迷短影音「讀書無用論」以及「18歲當總裁」的宣傳。他開始想休學，覺得同儕都是傻子。
+                        </p>
+                    </div>
+                    <button onclick="startCase('amin')" class="w-full py-3 rounded-xl bg-cyan-950 hover:bg-cyan-900 border border-cyan-800 text-cyan-300 font-bold text-sm transition flex items-center justify-center gap-2">
+                        展開觀察 (O) <i class="fa-solid fa-magnifying-glass"></i>
+                    </button>
+                </div>
+
+                <!-- 案件 2：小美 -->
+                <div id="card-meimei" class="bg-slate-900/80 rounded-2xl border border-slate-800 p-6 flex flex-col justify-between transition-all hover:border-pink-500/50 hover:shadow-lg">
+                    <div>
+                        <div class="flex justify-between items-start mb-4">
+                            <div class="w-14 h-14 rounded-full bg-pink-950 flex items-center justify-center text-3xl">🐱</div>
+                            <span id="badge-meimei" class="px-2 py-1 bg-slate-800 text-slate-400 rounded-md text-xs font-bold">待處理</span>
+                        </div>
+                        <h3 class="text-xl font-bold text-slate-100 mb-1">小美 的首頁</h3>
+                        <p class="text-xs text-pink-400 mb-4">極端愛貓與情感勒索</p>
+                        <p class="text-slate-400 text-sm leading-relaxed mb-6">
+                            小美是個熱愛動物的孩子，但她的主頁充斥著大量「不捐款貓咪就會慘死」的血腥文，她甚至偷偷拿零用錢匯款到不明帳號。
+                        </p>
+                    </div>
+                    <button onclick="startCase('meimei')" class="w-full py-3 rounded-xl bg-pink-950 hover:bg-pink-900 border border-pink-800 text-pink-300 font-bold text-sm transition flex items-center justify-center gap-2">
+                        展開觀察 (O) <i class="fa-solid fa-magnifying-glass"></i>
+                    </button>
+                </div>
+
+                <!-- 案件 3：阿杰 -->
+                <div id="card-ajay" class="bg-slate-900/80 rounded-2xl border border-slate-800 p-6 flex flex-col justify-between transition-all hover:border-emerald-500/50 hover:shadow-lg">
+                    <div>
+                        <div class="flex justify-between items-start mb-4">
+                            <div class="w-14 h-14 rounded-full bg-emerald-950 flex items-center justify-center text-3xl">🤖</div>
+                            <span id="badge-ajay" class="px-2 py-1 bg-slate-800 text-slate-400 rounded-md text-xs font-bold">待處理</span>
+                        </div>
+                        <h3 class="text-xl font-bold text-slate-100 mb-1">阿杰 的首頁</h3>
+                        <p class="text-xs text-emerald-400 mb-4">科技陰謀論與恐慌爆發</p>
+                        <p class="text-slate-400 text-sm leading-relaxed mb-6">
+                            阿杰深陷「5G腦波控制、疫苗監控微晶片」等社群文章。他現在拒絕使用公共Wi-Fi，並每天戴著金屬絕緣帽。
+                        </p>
+                    </div>
+                    <button onclick="startCase('ajay')" class="w-full py-3 rounded-xl bg-emerald-950 hover:bg-emerald-900 border border-emerald-800 text-emerald-300 font-bold text-sm transition flex items-center justify-center gap-2">
+                        展開觀察 (O) <i class="fa-solid fa-magnifying-glass"></i>
+                    </button>
+                </div>
+            </div>
+        </section>
+
+        <!-- 3. 遊戲主辦案區 (動態切換 OPEN) -->
+        <section id="screen-play-area" class="hidden flex-grow flex flex-col gap-6">
+            
+            <!-- 偵辦案件進度指標列 -->
+            <div class="bg-slate-900 p-4 rounded-2xl border border-slate-800 flex justify-between items-center flex-wrap gap-4">
+                <div class="flex items-center gap-3">
+                    <span id="play-avatar-emoji" class="text-2xl">👨‍💻</span>
+                    <div>
+                        <h3 class="text-base font-bold flex items-center gap-2">
+                            正在偵辦：<span id="play-case-name" class="text-cyan-400">阿明</span>
+                            <span class="text-xs px-2 py-0.5 bg-slate-800 rounded text-slate-300" id="play-case-role">國中二年級</span>
+                        </h3>
+                        <p class="text-xs text-slate-400" id="play-case-bubble">氣泡：拒學毒雞湯與暴富同溫層</p>
+                    </div>
+                </div>
+                
+                <!-- OPEN 步驟進度條 -->
+                <div class="flex items-center gap-2 text-xs font-bold">
+                    <div id="step-btn-O" class="px-3 py-1.5 rounded-lg bg-cyan-950 text-cyan-400 border border-cyan-800 flex items-center gap-1.5">
+                        <i class="fa-solid fa-eye"></i> O 觀察線索
+                    </div>
+                    <div class="text-slate-600"><i class="fa-solid fa-chevron-right"></i></div>
+                    <div id="step-btn-P" class="px-3 py-1.5 rounded-lg bg-slate-950 text-slate-600 border border-slate-800 flex items-center gap-1.5">
+                        <i class="fa-solid fa-circle-pause"></i> P 暫停冷靜
+                    </div>
+                    <div class="text-slate-600"><i class="fa-solid fa-chevron-right"></i></div>
+                    <div id="step-btn-E" class="px-3 py-1.5 rounded-lg bg-slate-950 text-slate-600 border border-slate-800 flex items-center gap-1.5">
+                        <i class="fa-solid fa-compass"></i> E 探索反向
+                    </div>
+                    <div class="text-slate-600"><i class="fa-solid fa-chevron-right"></i></div>
+                    <div id="step-btn-N" class="px-3 py-1.5 rounded-lg bg-slate-950 text-slate-600 border border-slate-800 flex items-center gap-1.5">
+                        <i class="fa-solid fa-feather"></i> N 結案說明
+                    </div>
+                </div>
+
+                <button onclick="playSound('click'); switchScreen('select')" class="text-xs bg-slate-800 hover:bg-slate-700 text-slate-300 px-3 py-2 rounded-lg border border-slate-700">
+                    <i class="fa-solid fa-arrow-left-long mr-1"></i> 中途退出
+                </button>
+            </div>
+
+            <!-- 開發面板切換 -->
+            <!-- 【O 觀察階段】 -->
+            <div id="panel-O" class="flex-grow grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- 左側：手機畫面模擬器 (Canva 概念圖卡展示) -->
+                <div class="lg:col-span-7 bg-slate-950 p-4 rounded-3xl border-4 border-slate-800 shadow-2xl flex flex-col max-h-[600px]">
+                    <div class="flex justify-between items-center px-4 py-2 border-b border-slate-800 text-xs text-slate-500 mb-3">
+                        <span><i class="fa-solid fa-signal mr-1"></i> Algor-Tube App</span>
+                        <span>10:26 AM <i class="fa-solid fa-battery-three-quarters ml-1"></i></span>
+                    </div>
+                    
+                    <!-- 手機內容滾動區 -->
+                    <div class="flex-grow overflow-y-auto space-y-4 px-2" id="phone-feed-container">
+                        <!-- 動態填充推薦首頁文章 -->
+                    </div>
+                </div>
+
+                <!-- 右側：偵探辦案紀錄簿 -->
+                <div class="lg:col-span-5 bg-slate-900 p-6 rounded-2xl border border-slate-800 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center gap-2 mb-4">
+                            <span class="w-2 h-6 bg-cyan-400 rounded-full"></span>
+                            <h4 class="text-lg font-bold text-white">🕵️ 階段 O：觀察與搜證</h4>
+                        </div>
+                        <p class="text-sm text-slate-300 leading-relaxed mb-6">
+                            演算法是透過記錄使用者的<b>停留時間、互動與分享</b>來建構同溫層的。<br>
+                            請在左側手機畫面的動態消息中，<b>找出 3 個「關鍵演算法線索」</b>。點擊貼文，調閱阿明的隱形數位足跡！
+                        </p>
+
+                        <!-- 線索進度指標 -->
+                        <div class="bg-slate-950 p-4 rounded-xl border border-slate-800 mb-4">
+                            <div class="flex justify-between text-xs text-slate-400 mb-2 font-bold">
+                                <span>搜集進度 (Clues Collected)</span>
+                                <span id="clue-progress-text">0 / 3</span>
+                            </div>
+                            <div class="w-full bg-slate-800 h-2 rounded-full overflow-hidden">
+                                <div id="clue-progress-bar" class="bg-cyan-400 h-full w-0 transition-all duration-300"></div>
+                            </div>
+                        </div>
+
+                        <!-- 搜集到的線索清單 -->
+                        <div class="space-y-2 max-h-[220px] overflow-y-auto" id="collected-clues-list">
+                            <p class="text-xs text-slate-500 italic text-center py-4">尚未發現任何線索，請點擊左側手機中可疑的動態內容...</p>
+                        </div>
+                    </div>
+
+                    <button id="btn-goto-P" disabled onclick="transitionToPhase('P')" class="w-full py-4 rounded-xl bg-slate-800 text-slate-500 font-bold transition flex items-center justify-center gap-2 cursor-not-allowed">
+                        搜集完線索以解鎖下一步 <i class="fa-solid fa-lock"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- 【P 暫停階段】 -->
+            <div id="panel-P" class="hidden flex-grow flex flex-col items-center justify-center py-8">
+                <div id="bait-alert-container" class="max-w-xl w-full p-6 md:p-8 rounded-2xl border-2 border-rose-500/30 bg-rose-950/20 text-center alert-active">
+                    <div class="w-16 h-16 rounded-full bg-rose-900/50 flex items-center justify-center text-rose-500 text-3xl mx-auto mb-4">
+                        <i class="fa-solid fa-triangle-exclamation"></i>
+                    </div>
+                    
+                    <span class="px-3 py-1 bg-rose-900/60 text-rose-400 text-xs font-bold rounded-full border border-rose-600 mb-4 inline-block">
+                        警告：偵測到情緒化誘餌 (Emotional Bait)
+                    </span>
+                    
+                    <!-- 聳動的誘餌內容 -->
+                    <h4 id="bait-headline" class="text-xl md:text-2xl font-black text-rose-200 leading-snug my-4 px-2">
+                        「【不看後悔一輩子】你正在被學校摧毀！九成的人看完都退學了...」
+                    </h4>
+                    
+                    <p id="bait-explanation" class="text-slate-400 text-xs leading-relaxed mb-6">
+                        這個標題使用了「極度聳動的警示字眼」與「陰謀論假設」，意圖綁架使用者的注意力並挑起焦慮！
+                    </p>
+
+                    <!-- P 策略提示 -->
+                    <div class="bg-slate-900/90 p-4 rounded-xl border border-slate-800 text-left mb-6">
+                        <div class="text-sm font-bold text-amber-400 mb-1 flex items-center gap-1.5">
+                            <i class="fa-solid fa-circle-info"></i> 為什麼要「暫停 (Pause)」？
+                        </div>
+                        <p class="text-xs text-slate-300 leading-relaxed">
+                            演算法與假訊息偏好<b>「憤怒、焦慮、震驚」</b>等情緒。當你產生強烈衝動想要點擊、分享時，正是被綁架的瞬間！此時必須暫停運作 3 秒，調整呼吸。
+                        </p>
+                    </div>
+
+                    <!-- 深呼吸實體按鈕 -->
+                    <div class="flex flex-col items-center">
+                        <button id="btn-breathe" 
+                            onmousedown="startBreathing()" onmouseup="stopBreathing()" onmouseleave="stopBreathing()"
+                            ontouchstart="startBreathing(event)" ontouchend="stopBreathing(event)"
+                            class="w-24 h-24 rounded-full bg-gradient-to-tr from-cyan-500 to-blue-500 text-white flex items-center justify-center shadow-lg transition-all transform hover:scale-105 select-none touch-none">
+                            <i class="fa-solid fa-wind text-2xl"></i>
+                        </button>
+                        <p class="text-xs text-slate-400 mt-3 font-bold">
+                            <i class="fa-solid fa-hand-pointer mr-1"></i> 長按此按鈕進行「深呼吸 3 秒」
+                        </p>
+                        
+                        <!-- 呼吸進度條 -->
+                        <div class="w-full max-w-xs bg-slate-800 h-3 rounded-full overflow-hidden mt-4 border border-slate-700">
+                            <div id="breathe-progress-bar" class="bg-gradient-to-r from-cyan-400 to-emerald-400 h-full w-0 transition-all duration-75"></div>
+                        </div>
+                        <div id="breathe-status-text" class="text-xs text-slate-400 mt-2">理智正在重新加載：0%</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 【E 探索階段】 -->
+            <div id="panel-E" class="hidden flex-grow grid grid-cols-1 md:grid-cols-2 gap-6">
+                <!-- 左側：關鍵字拼盤控制面板 -->
+                <div class="bg-slate-900 p-6 rounded-2xl border border-slate-800 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center gap-2 mb-4">
+                            <span class="w-2 h-6 bg-emerald-400 rounded-full"></span>
+                            <h4 class="text-lg font-bold text-white">🧭 階段 E：探索與防禦</h4>
+                        </div>
+                        <p class="text-sm text-slate-300 leading-relaxed mb-6">
+                            演算法將該角色與客觀現實「完全隔離」了。此時偵探需要<b>手動建立「反向觀點隧道」</b>，餵給演算法對稱的資料。<br>
+                            請點選下方<b>三個最理性、客觀且能破解偏誤的「精準關鍵字」</b>：
+                        </p>
+
+                        <!-- 關鍵字選擇庫 -->
+                        <div class="flex flex-wrap gap-2.5 mb-6" id="explore-keyword-bank">
+                            <!-- 動態填充關鍵字 -->
+                        </div>
+
+                        <!-- 搜尋框模擬 -->
+                        <div class="bg-slate-950 p-4 rounded-xl border border-slate-800">
+                            <div class="text-xs text-slate-500 mb-2 font-bold">虛擬搜尋引擎 (Anti-Bubble Search Engine)</div>
+                            <div class="flex items-center gap-2 bg-slate-900 p-2 rounded-lg border border-slate-700">
+                                <i class="fa-solid fa-magnifying-glass text-slate-500"></i>
+                                <div id="simulated-search-input" class="flex-grow text-sm text-slate-300 flex flex-wrap gap-1.5 min-h-[24px] items-center">
+                                    <span class="text-slate-500 text-xs italic">請選擇上方關鍵字...</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="flex gap-3">
+                        <button onclick="clearSearchKeywords()" class="px-4 py-3 bg-slate-800 text-slate-300 rounded-xl hover:bg-slate-700 font-bold transition text-sm">
+                            重設
+                        </button>
+                        <button onclick="executeSearchExplore()" class="flex-grow py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-bold rounded-xl transition flex items-center justify-center gap-2 text-sm">
+                            強行突破演算法屏障 <i class="fa-solid fa-shield"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 右側：探索搜尋結果展現 -->
+                <div class="bg-slate-950 p-6 rounded-2xl border border-slate-800 flex flex-col justify-center items-center text-center">
+                    <div id="explore-result-placeholder" class="space-y-4">
+                        <div class="w-16 h-16 rounded-full bg-slate-900 flex items-center justify-center text-slate-600 text-2xl mx-auto">
+                            <i class="fa-solid fa-server"></i>
+                        </div>
+                        <h5 class="font-bold text-slate-400">尚待關鍵字破解</h5>
+                        <p class="text-xs text-slate-500 max-w-xs mx-auto">
+                            請在左側選擇合適的關鍵字並點擊「強行突破演算法屏障」，在此處查閱解鎖的主流公正客觀報導。
+                        </p>
+                    </div>
+
+                    <div id="explore-result-unlocked" class="hidden text-left space-y-4 w-full h-full flex flex-col justify-between">
+                        <div class="bg-emerald-950/20 border border-emerald-500/30 p-4 rounded-xl">
+                            <h5 class="text-emerald-400 font-bold flex items-center gap-2 mb-3">
+                                <i class="fa-solid fa-square-poll-vertical"></i> 
+                                <span id="explore-truth-title">解鎖「隱藏版多元觀點」</span>
+                            </h5>
+                            <div id="explore-truth-content" class="text-sm text-slate-300 leading-relaxed space-y-2">
+                                <!-- 真相內容 -->
+                            </div>
+                        </div>
+
+                        <button onclick="transitionToPhase('N')" class="w-full py-4 bg-gradient-to-r from-emerald-500 to-teal-500 text-white font-bold rounded-xl transition flex items-center justify-center gap-2 shadow-lg">
+                            前進最後階段：N 結案說明 <i class="fa-solid fa-feather"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 【N 說明與寫報告階段】 -->
+            <div id="panel-N" class="hidden flex-grow grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- 左側：結案報告單 -->
+                <div class="lg:col-span-7 bg-slate-900 p-6 rounded-2xl border border-slate-800 flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center gap-2 mb-4">
+                            <span class="w-2 h-6 bg-amber-400 rounded-full"></span>
+                            <h4 class="text-lg font-bold text-white">📝 階段 N：撰寫結案破泡報告</h4>
+                        </div>
+                        <p class="text-xs text-slate-400 leading-relaxed mb-6">
+                            數位偵探，請統整前面的觀察，寫下一份專業的結案報告。這能幫助角色了解自身的偏誤，並採取行動打破同溫層！
+                        </p>
+
+                        <div class="space-y-4">
+                            <!-- 題目一 -->
+                            <div>
+                                <label class="block text-xs font-bold text-slate-300 mb-2">Q1. 診斷分析：該角色遇到了什麼樣的資訊偏誤？（複選）</label>
+                                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                    <label class="flex items-center gap-2 p-3 bg-slate-950 rounded-lg border border-slate-800 cursor-pointer text-xs hover:bg-slate-900">
+                                        <input type="checkbox" name="bias-option" value="同溫層效應" class="rounded text-cyan-500 focus:ring-0">
+                                        <span>同溫層效應 (Filter Bubble)</span>
+                                    </label>
+                                    <label class="flex items-center gap-2 p-3 bg-slate-950 rounded-lg border border-slate-800 cursor-pointer text-xs hover:bg-slate-900">
+                                        <input type="checkbox" name="bias-option" value="確認偏誤" class="rounded text-cyan-500 focus:ring-0">
+                                        <span>確認偏誤 (Confirmation Bias)</span>
+                                    </label>
+                                    <label class="flex items-center gap-2 p-3 bg-slate-950 rounded-lg border border-slate-800 cursor-pointer text-xs hover:bg-slate-900">
+                                        <input type="checkbox" name="bias-option" value="回音室效應" class="rounded text-cyan-500 focus:ring-0">
+                                        <span>回音室效應 (Echo Chamber)</span>
+                                    </label>
+                                    <label class="flex items-center gap-2 p-3 bg-slate-950 rounded-lg border border-slate-800 cursor-pointer text-xs hover:bg-slate-900">
+                                        <input type="checkbox" name="bias-option" value="情緒誘餌綁架" class="rounded text-cyan-500 focus:ring-0">
+                                        <span>情緒誘餌綁架 (Clickbait Hook)</span>
+                                    </label>
+                                </div>
+                            </div>
+
+                            <!-- 題目二：破泡指南建議 (自由輸入) -->
+                            <div>
+                                <label class="block text-xs font-bold text-slate-300 mb-2">Q2. 破泡行動指南：請給該角色 2 個具體打破同溫層的實行建議：</label>
+                                <textarea id="advice-input" rows="5" placeholder="例如：1. 當看到標題誇張的內容時，立刻默數三秒。2. 追蹤2個以上立場完全不同的權威報導，或透過台灣事實查核中心求證資訊..." 
+                                    class="w-full bg-slate-950 p-4 rounded-xl border border-slate-800 text-sm text-slate-200 focus:border-amber-400 focus:ring-0 outline-none placeholder-slate-600"></textarea>
+                                <div class="flex justify-between items-center mt-1">
+                                    <span class="text-[10px] text-slate-500">建議撰寫 30 字以上以供 AI 總督察精準分析。</span>
+                                    <span id="char-count" class="text-[10px] text-slate-500">0 字</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <button onclick="submitCaseReport()" class="w-full py-4 mt-4 bg-gradient-to-r from-amber-500 to-orange-500 text-white font-bold rounded-xl transition flex items-center justify-center gap-2 shadow-lg">
+                        送交總督察進行 AI 結案審查 <i class="fa-solid fa-paper-plane"></i>
+                    </button>
+                </div>
+
+                <!-- 右側：AI 審查結果面板 (預設隱藏，送出後顯示) -->
+                <div class="lg:col-span-5 bg-slate-950 p-6 rounded-2xl border border-slate-800 flex flex-col justify-center items-center text-center">
+                    <!-- 初始狀態 -->
+                    <div id="ai-loading-placeholder" class="space-y-4">
+                        <div class="w-16 h-16 rounded-full bg-slate-900 flex items-center justify-center text-slate-700 text-3xl mx-auto">
+                            <i class="fa-solid fa-stamp"></i>
+                        </div>
+                        <h5 class="font-bold text-slate-400">總督察審查印信</h5>
+                        <p class="text-xs text-slate-500 max-w-xs mx-auto">
+                            當你填妥左側結案報告，按下送出。我們將連線至 AI 素養督察總部，為你的策略進行全方位智商診斷。
+                        </p>
+                    </div>
+
+                    <!-- 載入中動畫 -->
+                    <div id="ai-loading-status" class="hidden space-y-4">
+                        <div class="w-12 h-12 rounded-full border-4 border-slate-800 border-t-amber-400 animate-spin mx-auto"></div>
+                        <h5 class="font-bold text-amber-400 animate-pulse">AI 總督察正在批閱報告中...</h5>
+                        <p class="text-xs text-slate-500 max-w-xs mx-auto">
+                            我們正調用大型語言模型分析您的「破泡指南」語意，並給予細緻的評分與實踐建議。請稍候。
+                        </p>
+                    </div>
+
+                    <!-- 審查結果展示 -->
+                    <div id="ai-result-panel" class="hidden text-left space-y-4 w-full h-full flex flex-col justify-between">
+                        <div>
+                            <div class="flex justify-between items-center border-b border-slate-800 pb-3 mb-3">
+                                <div>
+                                    <h5 class="text-slate-200 font-bold flex items-center gap-2">
+                                        <i class="fa-solid fa-user-tie text-amber-400"></i> AI 總督察審查意見書
+                                    </h5>
+                                    <span class="text-[10px] text-slate-500">案件編號：CASE-DECRYPT-992</span>
+                                </div>
+                                <div class="w-14 h-14 rounded-full bg-amber-950/40 border border-amber-500/50 flex flex-col items-center justify-center">
+                                    <span class="text-[10px] text-amber-400 leading-none">評級</span>
+                                    <span id="ai-evaluation-grade" class="text-2xl font-black text-amber-400 leading-none mt-1">S</span>
+                                </div>
+                            </div>
+
+                            <div class="space-y-4 overflow-y-auto max-h-[350px] pr-1">
+                                <!-- 評分細節 -->
+                                <div class="bg-slate-900 p-3 rounded-lg border border-slate-800 text-xs text-slate-300">
+                                    <span class="font-bold text-slate-400 block mb-1">🔍 偵查分析：</span>
+                                    <p id="ai-eval-detection" class="leading-relaxed">
+                                        偵探精準指出了「確認偏誤」與「同溫層繭房」效應。搜尋字眼非常犀利！
+                                    </p>
+                                </div>
+
+                                <div class="bg-slate-900 p-3 rounded-lg border border-slate-800 text-xs text-slate-300">
+                                    <span class="font-bold text-amber-400 block mb-1">💡 督察建議：</span>
+                                    <p id="ai-eval-advice" class="leading-relaxed">
+                                        您提出的實踐建議非常具體，若能引導角色在日常中建立固定的「媒體識讀暫停習慣」，成效將更加顯著。
+                                    </p>
+                                </div>
+                            </div>
+                        </div>
+
+                        <button onclick="finishAndCloseCase()" class="w-full py-4 bg-gradient-to-r from-cyan-500 to-blue-500 text-white font-bold rounded-xl transition flex items-center justify-center gap-2 shadow-lg">
+                            完成並存檔案件 <i class="fa-solid fa-circle-check"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+        </section>
+
+    </main>
+
+    <!-- 底部資訊與 Canva 提示 -->
+    <footer class="bg-slate-950 border-t border-slate-900 py-6 px-6 text-center text-xs text-slate-500">
+        <p class="mb-2">💡 本遊戲專為資訊教育與媒體識讀課程設計。教師可以結合 Canva 首頁圖卡教案進行實體或線上混成教學。</p>
+        <p>© 2026 演算法偵探事務所. 守護你的獨立思考與數位理智.</p>
+    </footer>
+
+    <!-- API 設定 Modal 彈出視窗 -->
+    <div id="api-modal" class="hidden fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-4">
+        <div class="bg-slate-900 p-6 rounded-2xl border border-slate-800 max-w-md w-full space-y-4 shadow-2xl">
+            <div class="flex justify-between items-center">
+                <h4 class="text-lg font-bold text-white flex items-center gap-2">
+                    <i class="fa-solid fa-robot text-cyan-400"></i> AI 督察端點配置
+                </h4>
+                <button onclick="toggleApiModal()" class="text-slate-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+                本遊戲支持利用 <b>Gemini 3.1 3-Flash API</b> 提供真實的 AI 評分審查。您可輸入您的個人 Gemini API Key：
+            </p>
+            <input type="password" id="api-key-input" placeholder="AI-Key (例如: AIzaSy...)" 
+                class="w-full bg-slate-950 p-3 rounded-xl border border-slate-800 text-sm text-slate-200 outline-none focus:border-cyan-400">
+            <p class="text-[10px] text-slate-500">
+                * 若不設定此金鑰，遊戲將自動切換為內建的「本機語意矩陣」快速出具評分報告。這不需要任何外部連線，非常適合大量教學現場。
+            </p>
+            <div class="flex justify-end gap-2">
+                <button onclick="toggleApiModal()" class="px-4 py-2 bg-slate-800 text-slate-300 text-xs rounded-lg hover:bg-slate-700">
+                    關閉
+                </button>
+                <button onclick="saveApiKey()" class="px-4 py-2 bg-cyan-500 text-slate-950 font-bold text-xs rounded-lg hover:bg-cyan-400">
+                    儲存設定
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 核心互動邏輯與事件綁定 JavaScript -->
+    <script>
+        // 1. 初始化頁面載入
+        window.onload = function() {
+            // 讀取瀏覽器儲存的 API Key
+            const savedKey = localStorage.getItem('gemini_api_key');
+            if (savedKey) {
+                document.getElementById('api-key-input').value = savedKey;
+            }
+            
+            // 監聽報告輸入的字數計算
+            document.getElementById('advice-input').addEventListener('input', function(e) {
+                const len = e.target.value.length;
+                document.getElementById('char-count').innerText = `${len} 字`;
+            });
+            
+            initGame();
+        };
+
+        // 2. 切換 API 金鑰彈窗
+        function toggleApiModal() {
+            playSound('click');
+            const el = document.getElementById('api-modal');
+            el.classList.toggle('hidden');
+        }
+
+        // 儲存 API 金鑰
+        function saveApiKey() {
+            const key = document.getElementById('api-key-input').value.trim();
+            localStorage.setItem('gemini_api_key', key);
+            toggleApiModal();
+            playSound('success');
+        }
+
+        // 3. 更新儀表板 UI (已解鎖勳章狀態)
+        function updateDashboardUI() {
+            let solvedCount = 0;
+            for (let k in gameState.solvedCases) {
+                if (gameState.solvedCases[k]) {
+                    solvedCount++;
+                    // 更新儀表板卡片的標章
+                    const badge = document.getElementById(`badge-${k}`);
+                    if (badge) {
+                        badge.innerText = '已結案 🕵️';
+                        badge.className = 'px-2 py-1 bg-emerald-950 text-emerald-400 rounded-md text-xs font-bold border border-emerald-800';
+                    }
+                }
+            }
+            document.getElementById('header-badge-count').innerHTML = `<i class="fa-solid fa-shield-halved mr-1"></i>${solvedCount} / 3 結案`;
+        }
+
+        // 4. 動態建構辦案區域的內容
+        function renderPlayArea() {
+            const current = gameState.currentCase;
+            if (!current) return;
+
+            // 更新共用案例資料
+            document.getElementById('play-avatar-emoji').innerText = current.avatarEmoji || '👨‍💻';
+            document.getElementById('play-case-name').innerText = current.name;
+            document.getElementById('play-case-role').innerText = current.role;
+            document.getElementById('play-case-bubble').innerText = `氣泡偏誤：${current.bubbleTitle}`;
+
+            // 依階段進行顯示與對應控制
+            renderO_Phase();
+            renderP_Phase();
+            renderE_Phase();
+            renderN_Phase();
+        }
+
+        // 5. 轉換遊戲階段 (O -> P -> E -> N)
+        function transitionToPhase(targetPhase) {
+            playSound('success');
+            
+            // 重設進度按鈕狀態樣式
+            const steps = ['O', 'P', 'E', 'N'];
+            steps.forEach(s => {
+                const btn = document.getElementById(`step-btn-${s}`);
+                if (s === targetPhase) {
+                    btn.className = 'px-3 py-1.5 rounded-lg bg-cyan-950 text-cyan-400 border border-cyan-800 flex items-center gap-1.5';
+                } else {
+                    btn.className = 'px-3 py-1.5 rounded-lg bg-slate-950 text-slate-600 border border-slate-800 flex items-center gap-1.5';
+                }
+            });
+
+            // 切換內部的面板顯示
+            document.getElementById('panel-O').classList.add('hidden');
+            document.getElementById('panel-P').classList.add('hidden');
+            document.getElementById('panel-E').classList.add('hidden');
+            document.getElementById('panel-N').classList.add('hidden');
+
+            document.getElementById(`panel-${targetPhase}`).classList.remove('hidden');
+
+            if (targetPhase === 'P') {
+                playSound('alert');
+            }
+        }
+
+        // ==================== O 階段：觀察 ====================
+        function renderO_Phase() {
+            const current = gameState.currentCase;
+            const container = document.getElementById('phone-feed-container');
+            container.innerHTML = ''; // 清空
+
+            current.feedItems.forEach((item, index) => {
+                const isFound = gameState.foundClues.includes(item.id);
+                let badgeHTML = '';
+                let borderClass = 'border-slate-800';
+                
+                if (item.type === 'video') {
+                    badgeHTML = `<span class="bg-rose-950 text-rose-400 border border-rose-800 text-[10px] px-2 py-0.5 rounded flex items-center gap-1"><i class="fa-solid fa-video"></i> 影音推薦</span>`;
+                } else if (item.type === 'post') {
+                    badgeHTML = `<span class="bg-blue-950 text-blue-400 border border-blue-800 text-[10px] px-2 py-0.5 rounded flex items-center gap-1"><i class="fa-solid fa-newspaper"></i> 熱門貼文</span>`;
+                } else {
+                    badgeHTML = `<span class="bg-slate-800 text-slate-400 text-[10px] px-2 py-0.5 rounded flex items-center gap-1"><i class="fa-solid fa-rectangle-ad"></i> 商業贊助</span>`;
+                }
+
+                const card = document.createElement('div');
+                card.id = `feed-item-${item.id}`;
+                // 如果已經被找出來，就變為帶顏色的框
+                if (isFound) {
+                    borderClass = 'border-cyan-500/60 bg-cyan-950/10 shadow-md';
+                }
+
+                card.className = `bg-slate-900 p-4 rounded-2xl border ${borderClass} transition-all duration-300 cursor-pointer hover:border-slate-600`;
+                
+                card.innerHTML = `
+                    <div class="flex justify-between items-center mb-2">
+                        <span class="text-xs font-bold text-slate-400">${item.author}</span>
+                        ${badgeHTML}
+                    </div>
+                    <p class="text-sm font-semibold text-slate-100 leading-snug mb-3">${item.title}</p>
+                    <div class="flex justify-between items-center text-xs text-slate-500">
+                        <span><i class="fa-regular fa-thumbs-up mr-1"></i> ${item.likes}</span>
+                        <span>${item.views}</span>
+                    </div>
+                `;
+
+                // 點擊事件搜集線索
+                card.onclick = function() {
+                    discoverClue(item);
+                };
+
+                container.appendChild(card);
+            });
+
+            // 重新刷新右側線索清單
+            updateClueProgressUI();
+        }
+
+        // 點擊卡片觸發搜集
+        function discoverClue(item) {
+            if (!item.isClue) {
+                playSound('click');
+                return; // 不是線索則不作處理
+            }
+
+            if (gameState.foundClues.includes(item.id)) {
+                return; // 重複搜集不計
+            }
+
+            // 加入搜集清單
+            gameState.foundClues.push(item.id);
+            playSound('clue');
+
+            // 局部刷新該貼文視覺效果
+            const card = document.getElementById(`feed-item-${item.id}`);
+            if (card) {
+                card.className = 'bg-slate-900 p-4 rounded-2xl border border-cyan-500/60 bg-cyan-950/10 shadow-md transition-all duration-300';
+            }
+
+            updateClueProgressUI();
+        }
+
+        // 刷新線索進度
+        function updateClueProgressUI() {
+            const current = gameState.currentCase;
+            const collectedCount = gameState.foundClues.length;
+            const progressPct = (collectedCount / current.cluesRequired) * 100;
+
+            document.getElementById('clue-progress-text').innerText = `${collectedCount} / ${current.cluesRequired}`;
+            document.getElementById('clue-progress-bar').style.width = `${progressPct}%`;
+
+            // 渲染右邊列表
+            const listContainer = document.getElementById('collected-clues-list');
+            listContainer.innerHTML = '';
+
+            if (collectedCount === 0) {
+                listContainer.innerHTML = `<p class="text-xs text-slate-500 italic text-center py-4">尚未發現任何線索，請點擊左側手機中可疑的動態內容...</p>`;
+            } else {
+                current.feedItems.forEach(item => {
+                    if (gameState.foundClues.includes(item.id)) {
+                        const clueDiv = document.createElement('div');
+                        clueDiv.className = 'bg-slate-950 p-3 rounded-xl border border-cyan-950 flex gap-2.5 items-start text-xs text-slate-300 animate-fadeIn';
+                        clueDiv.innerHTML = `
+                            <span class="px-2 py-0.5 bg-cyan-950 text-cyan-400 font-bold rounded text-[10px] whitespace-nowrap mt-0.5">${item.badge}</span>
+                            <p class="leading-relaxed">${item.clueText}</p>
+                        `;
+                        listContainer.appendChild(clueDiv);
+                    }
+                });
+            }
+
+            // 當全部找完，解鎖 P
+            const btn = document.getElementById('btn-goto-P');
+            if (collectedCount >= current.cluesRequired) {
+                btn.removeAttribute('disabled');
+                btn.className = 'w-full py-4 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-extrabold transition flex items-center justify-center gap-2 shadow-lg cursor-pointer';
+                btn.innerHTML = `搜集完畢！進行暫停阻斷 (P) <i class="fa-solid fa-arrow-right"></i>`;
+            } else {
+                btn.setAttribute('disabled', 'true');
+                btn.className = 'w-full py-4 rounded-xl bg-slate-800 text-slate-500 font-bold transition flex items-center justify-center gap-2 cursor-not-allowed';
+                btn.innerHTML = `搜集完線索以解鎖下一步 <i class="fa-solid fa-lock"></i>`;
+            }
+        }
+
+
+        // ==================== P 階段：暫停深呼吸 ====================
+        let breatheTimer = null;
+
+        function renderP_Phase() {
+            const current = gameState.currentCase;
+            document.getElementById('bait-headline').innerText = `「${current.bait.headline}」`;
+            document.getElementById('bait-explanation').innerText = current.bait.prompt;
+
+            // 重設呼吸按鈕狀態
+            gameState.breatheProgress = 0;
+            updateBreatheProgressUI();
+        }
+
+        // 按下滑鼠/觸控開始呼吸
+        function startBreathing(e) {
+            if (e) e.preventDefault();
+            initAudio();
+            gameState.isBreatheActive = true;
+            playSound('breathe');
+            
+            // 觸發按鈕縮放與發光
+            const btn = document.getElementById('btn-breathe');
+            btn.className = 'w-24 h-24 rounded-full bg-gradient-to-tr from-cyan-400 to-emerald-400 text-slate-950 flex items-center justify-center shadow-lg transition-all transform scale-110 select-none neon-shadow-green pulse-active';
+
+            breatheTimer = setInterval(() => {
+                if (gameState.breatheProgress < 100) {
+                    gameState.breatheProgress += 2.5; // 約 3 秒跑完 (100 / 2.5 * 75ms = 3000ms)
+                    updateBreatheProgressUI();
+                } else {
+                    clearInterval(breatheTimer);
+                    completeBreathing();
+                }
+            }, 75);
+        }
+
+        // 放開滑鼠/觸控停止呼吸
+        function stopBreathing(e) {
+            if (e) e.preventDefault();
+            gameState.isBreatheActive = false;
+            clearInterval(breatheTimer);
+
+            // 還原按鈕外觀
+            const btn = document.getElementById('btn-breathe');
+            btn.className = 'w-24 h-24 rounded-full bg-gradient-to-tr from-cyan-500 to-blue-500 text-white flex items-center justify-center shadow-lg transition-all transform hover:scale-105 select-none touch-none';
+
+            // 如果沒有吸滿，則緩緩回退進度
+            if (gameState.breatheProgress < 100) {
+                breatheTimer = setInterval(() => {
+                    if (gameState.breatheProgress > 0) {
+                        gameState.breatheProgress -= 5;
+                        if (gameState.breatheProgress < 0) gameState.breatheProgress = 0;
+                        updateBreatheProgressUI();
+                    } else {
+                        clearInterval(breatheTimer);
+                    }
+                }, 50);
+            }
+        }
+
+        function updateBreatheProgressUI() {
+            const bar = document.getElementById('breathe-progress-bar');
+            const txt = document.getElementById('breathe-status-text');
+            bar.style.width = `${gameState.breatheProgress}%`;
+            txt.innerText = `理智重新加載中：${Math.floor(gameState.breatheProgress)}%`;
+        }
+
+        // 呼吸完成，進入下一階段
+        function completeBreathing() {
+            playSound('success');
+            
+            // 變更介面狀態
+            const container = document.getElementById('bait-alert-container');
+            container.className = 'max-w-xl w-full p-8 rounded-2xl border-2 border-emerald-500/40 bg-emerald-950/20 text-center transition-all duration-500';
+            container.innerHTML = `
+                <div class="w-16 h-16 rounded-full bg-emerald-900/50 flex items-center justify-center text-emerald-400 text-3xl mx-auto mb-4">
+                    <i class="fa-solid fa-brain"></i>
+                </div>
+                <h4 class="text-2xl font-black text-emerald-200 mb-2">腦部冷靜降溫成功！</h4>
+                <p class="text-sm text-slate-300 leading-relaxed mb-6">
+                    「情緒暫停 (Pause)」策略奏效！你成功避免被聳動字眼煽動。現在，我們擁有足夠冷靜的思維，可以開始對抗演算法、探索其他立場！
+                </p>
+                <button onclick="transitionToPhase('E')" class="px-8 py-3 bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black rounded-xl transition shadow-lg flex items-center justify-center gap-2 mx-auto">
+                    進入：E 探索反向觀點 <i class="fa-solid fa-compass"></i>
+                </button>
+            `;
+        }
+
+
+        // ==================== E 階段：探索反向觀點 ====================
+        function renderE_Phase() {
+            const current = gameState.currentCase;
+            const bank = document.getElementById('explore-keyword-bank');
+            bank.innerHTML = ''; // 清空
+
+            current.explore.keywordBank.forEach(word => {
+                const btn = document.createElement('button');
+                btn.className = 'px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 font-bold rounded-lg border border-slate-700 transition active:scale-95';
+                btn.innerText = word;
+                btn.onclick = function() {
+                    selectExploreKeyword(word, btn);
+                };
+                bank.appendChild(btn);
+            });
+
+            // 確保搜尋狀態和右側重設
+            clearSearchKeywords();
+        }
+
+        // 選取關鍵字
+        function selectExploreKeyword(word, btnEl) {
+            playSound('click');
+            if (gameState.selectedKeywords.includes(word)) {
+                // 已選擇則移除
+                gameState.selectedKeywords = gameState.selectedKeywords.filter(w => w !== word);
+                btnEl.className = 'px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 font-bold rounded-lg border border-slate-700 transition active:scale-95';
+            } else {
+                // 限制最多 3 個
+                if (gameState.selectedKeywords.length >= 3) {
+                    return;
+                }
+                gameState.selectedKeywords.push(word);
+                btnEl.className = 'px-3 py-1.5 bg-emerald-950 text-emerald-300 font-bold rounded-lg border border-emerald-500/50 transition active:scale-95';
+            }
+
+            renderSimulatedSearchInput();
+        }
+
+        // 渲染虛擬搜尋框內顯示
+        function renderSimulatedSearchInput() {
+            const container = document.getElementById('simulated-search-input');
+            container.innerHTML = '';
+
+            if (gameState.selectedKeywords.length === 0) {
+                container.innerHTML = `<span class="text-slate-500 text-xs italic">請選擇上方關鍵字...</span>`;
+            } else {
+                gameState.selectedKeywords.forEach(word => {
+                    const tag = document.createElement('span');
+                    tag.className = 'px-2 py-0.5 bg-slate-800 text-slate-200 text-xs rounded border border-slate-700';
+                    tag.innerHTML = `${word} <i class="fa-solid fa-xmark text-[10px] ml-1 text-slate-500"></i>`;
+                    tag.onclick = function(e) {
+                        e.stopPropagation();
+                        gameState.selectedKeywords = gameState.selectedKeywords.filter(w => w !== word);
+                        renderSimulatedSearchInput();
+                        // 同步刷新按鈕樣式
+                        renderE_Phase_KeepSelection();
+                    };
+                    container.appendChild(tag);
+                });
+            }
+        }
+
+        // 維持選中狀態的刷新
+        function renderE_Phase_KeepSelection() {
+            const current = gameState.currentCase;
+            const bank = document.getElementById('explore-keyword-bank');
+            const buttons = bank.getElementsByTagName('button');
+            
+            for (let btn of buttons) {
+                const word = btn.innerText;
+                if (gameState.selectedKeywords.includes(word)) {
+                    btn.className = 'px-3 py-1.5 bg-emerald-950 text-emerald-300 font-bold rounded-lg border border-emerald-500/50 transition active:scale-95';
+                } else {
+                    btn.className = 'px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 font-bold rounded-lg border border-slate-700 transition active:scale-95';
+                }
+            }
+        }
+
+        // 清除關鍵字
+        function clearSearchKeywords() {
+            playSound('click');
+            gameState.selectedKeywords = [];
+            renderSimulatedSearchInput();
+            
+            // 重置按鈕
+            const bank = document.getElementById('explore-keyword-bank');
+            if (bank) {
+                const buttons = bank.getElementsByTagName('button');
+                for (let btn of buttons) {
+                    btn.className = 'px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 font-bold rounded-lg border border-slate-700 transition active:scale-95';
+                }
+            }
+
+            // 重設右側結果
+            document.getElementById('explore-result-placeholder').classList.remove('hidden');
+            document.getElementById('explore-result-unlocked').classList.add('hidden');
+        }
+
+        // 執行搜尋探索
+        function executeSearchExplore() {
+            const current = gameState.currentCase;
+            
+            // 驗證關鍵字是否正確
+            const correctSet = new Set(current.explore.correctCombination);
+            let matchCount = 0;
+
+            gameState.selectedKeywords.forEach(word => {
+                if (correctSet.has(word)) {
+                    matchCount++;
+                }
+            });
+
+            // 判斷是否「破泡成功」 (必須選對3個核心查證關鍵字)
+            if (matchCount >= 3) {
+                playSound('success');
+                
+                // 顯示探索成果
+                document.getElementById('explore-result-placeholder').classList.add('hidden');
+                const unlockedPanel = document.getElementById('explore-result-unlocked');
+                unlockedPanel.classList.remove('hidden');
+
+                document.getElementById('explore-truth-title').innerText = current.explore.unlockedTruth.title;
+                document.getElementById('explore-truth-content').innerHTML = current.explore.unlockedTruth.content;
+            } else {
+                playSound('alert');
+                // 彈出錯誤提示
+                const placeholder = document.getElementById('explore-result-placeholder');
+                placeholder.innerHTML = `
+                    <div class="w-16 h-16 rounded-full bg-rose-950 flex items-center justify-center text-rose-500 text-2xl mx-auto mb-2 animate-bounce">
+                        <i class="fa-solid fa-triangle-exclamation"></i>
+                    </div>
+                    <h5 class="font-bold text-rose-400">演算法穿透率低</h5>
+                    <p class="text-xs text-slate-400 max-w-xs mx-auto mb-4">
+                        你選擇的關鍵字仍有偏頗或不夠精準，演算法成功攔截並維持原有推薦。請嘗試尋找更客觀、理性且「相反視角」的查證專有名詞！
+                    </p>
+                    <button onclick="clearSearchKeywords()" class="text-xs bg-slate-800 text-slate-300 px-3 py-1.5 rounded-lg border border-slate-700 hover:bg-slate-700">
+                        重新嘗試
+                    </button>
+                `;
+            }
+        }
+
+
+        // ==================== N 階段：寫結案報告 ====================
+        function renderN_Phase() {
+            // 重設輸入框與 AI 板塊
+            document.getElementById('advice-input').value = '';
+            document.getElementById('char-count').innerText = '0 字';
+            
+            // 重置選項
+            const checkBoxes = document.getElementsByName('bias-option');
+            checkBoxes.forEach(cb => cb.checked = false);
+
+            document.getElementById('ai-loading-placeholder').classList.remove('hidden');
+            document.getElementById('ai-loading-status').classList.add('hidden');
+            document.getElementById('ai-result-panel').classList.add('hidden');
+        }
+
+        // 送出結案報告進行 AI (或本機) 評估
+        async function submitCaseReport() {
+            playSound('click');
+            const current = casesData[gameState.currentCase.id];
+            
+            // 搜集選項
+            const checkedBiases = [];
+            const checkBoxes = document.getElementsByName('bias-option');
+            checkBoxes.forEach(cb => {
+                if (cb.checked) checkedBiases.push(cb.value);
+            });
+
+            // 搜集寫入文字
+            const adviceText = document.getElementById('advice-input').value.trim();
+
+            if (checkedBiases.length === 0) {
+                alert('請先在診斷分析中至少勾選一項偏誤種類！');
+                return;
+            }
+
+            if (adviceText.length < 15) {
+                alert('請多寫一點破泡指南與建議（至少15字），讓報告更為詳實！');
+                return;
+            }
+
+            // 開始審核動畫
+            document.getElementById('ai-loading-placeholder').classList.add('hidden');
+            document.getElementById('ai-loading-status').classList.remove('hidden');
+
+            // 取得 API Key (若有的話)
+            const apiKey = localStorage.getItem('gemini_api_key') || '';
+
+            if (apiKey) {
+                // =============== 方案 A：真實調用 Gemini 3.1 3-Flash API ===============
+                try {
+                    const systemPrompt = "你是一位資深的數位素養總督察（AI Chief Detective）。你的任務是評估學生針對演算法氣泡（同溫層）所寫的「結案破泡報告」。請用繁體中文回覆。評估內容需包含：1. 偵破肯定（讚美其觀察與關鍵字搜尋）、2. 報告評級（S/A/B/C 級並說明理由）、3. 專業建議（針對他們寫的「破泡指南」，提供更具體、符合媒體素養 OPEN 策略的落實做法）。語氣要帶有幽默、鼓勵、探長辦案的科幻風格，字數約 250-300 字。";
+                    
+                    const userQuery = `
+                        案例角色：${current.name} (${current.role})
+                        氣泡主題：${current.bubbleTitle}
+                        偵探勾選的偏誤：${checkedBiases.join(', ')}
+                        偵探給予角色的破泡建言：
+                        "${adviceText}"
+                    `;
+
+                    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
+                    
+                    const payload = {
+                        contents: [{ parts: [{ text: userQuery }] }],
+                        systemInstruction: {
+                            parts: [{ text: systemPrompt }]
+                        },
+                        generationConfig: {
+                            responseMimeType: "application/json",
+                            responseSchema: {
+                                type: "OBJECT",
+                                properties: {
+                                    grade: { type: "STRING", description: "給予的評等，可以是 S, A, B, 或 C" },
+                                    analysis: { type: "STRING", description: "針對學生寫法的偵破肯定與分析內容" },
+                                    suggestions: { type: "STRING", description: "給予該名學生的數位素養實踐建議" }
+                                },
+                                required: ["grade", "analysis", "suggestions"]
+                            }
+                        }
+                    };
+
+                    const response = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify(payload)
+                    });
+
+                    const result = await response.json();
+                    const candidateText = result.candidates?.[0]?.content?.parts?.[0]?.text;
+                    
+                    if (candidateText) {
+                        const parsed = JSON.parse(candidateText);
+                        displayAIResult(parsed.grade, parsed.analysis, parsed.suggestions);
+                    } else {
+                        // 異常時降級處理
+                        fallbackLocalEvaluation(checkedBiases, adviceText);
+                    }
+
+                } catch (e) {
+                    console.error('API Call failed, falling back:', e);
+                    fallbackLocalEvaluation(checkedBiases, adviceText);
+                }
+            } else {
+                // =============== 方案 B：本機高效語意矩陣評估 (離線零阻礙版) ===============
+                // 刻意設計 1.5 秒延遲，模擬雲端批閱的儀式感
+                setTimeout(() => {
+                    fallbackLocalEvaluation(checkedBiases, adviceText);
+                }, 1500);
+            }
+        }
+
+        // 本機評鑑演算法
+        function fallbackLocalEvaluation(biases, advice) {
+            let grade = 'B';
+            let analysis = '';
+            let suggestions = '';
+
+            const current = gameState.currentCase;
+            const textLen = advice.length;
+
+            // 依據字數與勾選偏誤數量評級
+            if (textLen >= 50 && biases.length >= 2) {
+                grade = 'S';
+                analysis = `🕵️ 總督察報告：不愧是首席偵探！你成功診斷出 ${current.name} 的認知偏誤（${biases.join('與')}）。你注意到了停留時間與過度轉傳對演算法權重的毒害影響，偵查方向極度精準！`;
+                suggestions = `💡 實戰方針：你的破泡指南設計得非常有可行性！針對「${current.bubbleTitle}」，建議督促他立刻做兩件事：首先，將「情緒暫停」化為手機警示小工具，一旦產生極端情緒就關掉App；第二，手動搜尋至少3個相反主題的關鍵字（如：${current.explore.correctCombination.slice(0, 2).join('或')}），即可快速利用反向資料沖刷演算法。繼續保持卓越！`;
+            } else if (textLen >= 30) {
+                grade = 'A';
+                analysis = `🕵️ 總督察報告：偵查品質優良。你成功剖析了 ${current.name} 深陷的資訊繭房。你的關鍵字搜證與偏誤勾選十分吻合！`;
+                suggestions = `💡 實戰方針：建議可以再增加更具体的約束力。例如針對「${current.bubbleTitle}」，單靠意志力很難抗拒短影音洪流，建議阿明設定手機的「螢幕限制時間」，並在產生焦慮時「大聲朗讀」我們今天搜集到的平衡觀點。下次寫報告可以再擴充更多建議喔！`;
+            } else {
+                grade = 'B';
+                analysis = `🕵️ 總督察報告：辦案基本合格。你指出了關鍵的資訊偏誤。不過破泡指南的內容稍微有些精簡，可能會讓角色在實際執行時感到困惑。`;
+                suggestions = `💡 實戰方針：建議偵探在撰寫報告時，多提供一些具體的工具或步驟。例如「當下立刻暫停5秒」、「點擊第三方事實查核網頁比對」等。希望你下個案件能提供更充實的建言！`;
+            }
+
+            displayAIResult(grade, analysis, suggestions);
+        }
+
+        // 渲染結果到介面
+        function displayAIResult(grade, analysis, suggestions) {
+            playSound('success');
+
+            document.getElementById('ai-loading-status').classList.add('hidden');
+            const resultPanel = document.getElementById('ai-result-panel');
+            resultPanel.classList.remove('hidden');
+
+            document.getElementById('ai-evaluation-grade').innerText = grade;
+            document.getElementById('ai-eval-detection').innerText = analysis;
+            document.getElementById('ai-eval-advice').innerText = suggestions;
+        }
+
+        // 5. 完成案件，封存並返回大廳
+        function finishAndCloseCase() {
+            playSound('success');
+            const current = gameState.currentCase;
+            gameState.solvedCases[current.id] = true;
+            
+            // 切換回 Dashboard
+            switchScreen('select');
+        }
+    </script>
+</body>
+</html>
